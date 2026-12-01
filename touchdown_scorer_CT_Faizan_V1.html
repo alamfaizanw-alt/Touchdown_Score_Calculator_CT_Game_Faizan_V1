@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Touchdown Scorer</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Inter:wght@400;500;600&display=swap">
+<style>
+/* Layout: scoreboard band (Red | clock | Blue) over a field map drawn the way the real field sits — Red wall left, Blue wall right */
+:root{
+  --bg:#eceef2; --surface:#ffffff; --line:#d3d8e0; --fg:#13161b; --muted:#5a6270;
+  --red:#bf3838; --blue:#2b55b5; --purple:#7a55c0; --purple-soft:#ebe4f7; --purple-ink:#4e2f8f;
+  --green:#3c9a28; --neutral:#d3d6dc; --neutral-ink:#4a515c; --on-team:#ffffff;
+  --display:"Barlow Condensed","Arial Narrow",system-ui,sans-serif;
+  --body:"Inter",system-ui,-apple-system,"Segoe UI",sans-serif;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0f1216; --surface:#181c22; --line:#2a3039; --fg:#eef1f5; --muted:#9aa3b0;
+  --red:#c4413e; --blue:#3460c2; --purple:#8b67d2; --purple-soft:#2a2340; --purple-ink:#cdb9f2;
+  --green:#5cc441; --neutral:#262b33; --neutral-ink:#9aa3b0; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0f1216; --surface:#181c22; --line:#2a3039; --fg:#eef1f5; --muted:#9aa3b0;
+  --red:#c4413e; --blue:#3460c2; --purple:#8b67d2; --purple-soft:#2a2340; --purple-ink:#cdb9f2;
+  --green:#5cc441; --neutral:#262b33; --neutral-ink:#9aa3b0; color-scheme:dark}
+
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font-family:var(--body);font-size:14px;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:16px 32px}
+.wrap{max-width:1180px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+button{font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
+button:focus-visible{outline:3px solid var(--purple);outline-offset:2px}
+button:disabled{cursor:not-allowed;opacity:.35}
+
+/* Top bar */
+.bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.bar h1{font-family:var(--display);font-weight:700;font-size:26px;letter-spacing:.02em;margin:0;text-transform:uppercase;margin-right:auto}
+.bar h1 span{color:var(--muted);font-weight:600}
+.seg{display:flex;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:3px}
+.seg button{border:0;background:none;padding:7px 12px;border-radius:7px;font-weight:600;font-size:13px;color:var(--muted)}
+.seg button[aria-pressed="true"]{background:var(--fg);color:var(--bg)}
+.btn{border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:8px 14px;font-weight:600;font-size:13px}
+.btn.warn{border-color:var(--red);color:var(--red)}
+
+/* Scoreboard */
+.board{display:grid;grid-template-columns:1fr minmax(220px,auto) 1fr;gap:10px}
+.tot{border-radius:14px;padding:12px 18px;color:var(--on-team);display:flex;align-items:center;justify-content:space-between;gap:12px}
+.tot.red{background:var(--red)} .tot.blue{background:var(--blue);flex-direction:row-reverse}
+.tot .lab{font-family:var(--display);font-weight:700;font-size:22px;letter-spacing:.08em;text-transform:uppercase}
+.tot .lab small{display:block;font-family:var(--body);font-size:11px;font-weight:500;letter-spacing:.02em;text-transform:none;opacity:.85}
+.tot.blue .lab{text-align:right}
+.tot .num{font-family:var(--display);font-weight:700;font-size:76px;line-height:1;font-variant-numeric:tabular-nums}
+.auto{display:none;grid-column:1 / -1;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px 18px;align-items:center;justify-content:space-between;gap:12px}
+.auto .num{font-family:var(--display);font-weight:700;font-size:76px;line-height:1;font-variant-numeric:tabular-nums}
+.auto .lab{font-family:var(--display);font-weight:700;font-size:22px;letter-spacing:.08em;text-transform:uppercase}
+.auto .lab small{display:block;font-family:var(--body);font-size:12px;font-weight:500;letter-spacing:0;text-transform:none;color:var(--muted)}
+body.isAuto .tot{display:none} body.isAuto .auto{display:flex}
+body.isAuto .board{grid-template-columns:1fr minmax(220px,auto)}
+body.isAuto .auto{grid-column:auto}
+
+.clock{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:10px 14px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px}
+.clock .t{font-family:var(--display);font-weight:700;font-size:56px;line-height:1;font-variant-numeric:tabular-nums}
+.clock .row{display:flex;gap:6px}
+.clock .row button{border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:6px 12px;font-weight:600;font-size:13px}
+.clock .row button.go{background:var(--green);border-color:var(--green);color:#fff}
+.status{font-size:12px;font-weight:600;color:var(--muted);min-height:16px;text-align:center}
+.clock.switch{border-color:var(--purple);box-shadow:0 0 0 2px var(--purple)} .clock.switch .status{color:var(--purple-ink)}
+.clock.done .t{color:var(--red)} .clock.done .status{color:var(--red)}
+
+/* Pools */
+.pools{display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:13px;color:var(--muted)}
+.chip{display:inline-flex;align-items:center;gap:6px;background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:4px 10px;font-weight:600;color:var(--fg);font-variant-numeric:tabular-nums}
+.sq{width:11px;height:11px;border-radius:2px;display:inline-block}
+.sq.g{background:var(--green)} .sq.p{background:var(--purple)}
+.pools .tip{margin-left:auto}
+
+/* Field */
+.field{display:grid;grid-template-columns:minmax(0,1fr) 46px minmax(0,1fr);gap:8px;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:10px}
+.half{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;align-content:start}
+.cap{grid-column:1 / -1;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);display:flex;justify-content:space-between;padding:0 2px}
+.neutral{background:var(--neutral);color:var(--neutral-ink);border-radius:10px;display:flex;align-items:center;justify-content:center;font-family:var(--display);font-weight:700;letter-spacing:.14em;font-size:15px;writing-mode:vertical-rl;transform:rotate(180deg);margin-top:22px}
+
+.col{display:flex;flex-direction:column;border-radius:10px;overflow:hidden;min-width:0}
+.plus{background:var(--purple-soft);border:2px solid var(--purple);border-bottom:0;border-radius:10px 10px 0 0;padding:6px 4px;display:flex;flex-direction:column;align-items:center;gap:4px}
+.plus .pl{font-size:10px;font-weight:700;letter-spacing:.06em;color:var(--purple-ink);text-transform:uppercase;white-space:nowrap}
+.step{display:flex;align-items:center;gap:4px}
+.step button{width:28px;height:28px;border-radius:50%;border:0;background:var(--purple);color:#fff;font-size:18px;font-weight:600;line-height:1;display:grid;place-items:center}
+.step button.m{background:transparent;border:1.5px solid var(--purple);color:var(--purple-ink)}
+.step .n{min-width:18px;text-align:center;font-family:var(--display);font-weight:700;font-size:22px;color:var(--purple-ink);font-variant-numeric:tabular-nums}
+
+.zone{flex:1;color:var(--on-team);padding:8px 6px 10px;display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center}
+.col.red .zone{background:var(--red)} .col.blue .zone{background:var(--blue)}
+.zone .team{font-size:11px;font-weight:700;letter-spacing:.1em}
+.zone .val{font-family:var(--display);font-weight:700;font-size:44px;line-height:.9}
+.zone .ez{font-size:10px;font-weight:700;letter-spacing:.08em;opacity:.9;min-height:12px}
+.worth{font-size:11.5px;font-weight:600;background:rgba(0,0,0,.22);border-radius:999px;padding:3px 8px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.worth.boost{background:var(--purple);box-shadow:0 0 0 1.5px rgba(255,255,255,.7)}
+.gp{width:52px;height:52px;border-radius:50%;border:0;background:#fff;color:var(--green);font-size:30px;font-weight:600;display:grid;place-items:center;line-height:1;margin-top:4px;box-shadow:0 2px 0 rgba(0,0,0,.18)}
+.gp:active{transform:translateY(1px)}
+.gn{display:flex;align-items:center;gap:6px;font-family:var(--display);font-weight:700;font-size:36px;line-height:1;font-variant-numeric:tabular-nums}
+.gn .sq{width:14px;height:14px;background:#7fd15f;border:1.5px solid rgba(255,255,255,.8)}
+.gm{width:36px;height:36px;border-radius:50%;border:1.5px solid rgba(255,255,255,.75);background:transparent;color:#fff;font-size:20px;display:grid;place-items:center;line-height:1}
+.sub{margin-top:auto;padding-top:6px;border-top:1px solid rgba(255,255,255,.3);width:100%;font-size:12px;font-variant-numeric:tabular-nums}
+.sub b{font-family:var(--display);font-size:22px;font-weight:700;display:block;line-height:1.1}
+
+.notes{display:flex;gap:8px 18px;flex-wrap:wrap;font-size:12.5px;color:var(--muted);line-height:1.5}
+.notes b{color:var(--fg);font-weight:600}
+
+@media (max-width:860px){
+  .board{grid-template-columns:1fr 1fr}
+  .clock{grid-column:1 / -1;grid-row:2;flex-direction:row;flex-wrap:wrap;gap:10px}
+  .clock .t{font-size:44px}
+  .tot .num,.auto .num{font-size:56px}
+  body.isAuto .board{grid-template-columns:1fr}
+  .field{grid-template-columns:minmax(0,1fr)}
+  .neutral{writing-mode:horizontal-tb;transform:none;margin:0;padding:6px;font-size:13px}
+}
+@media (max-width:480px){
+  .tot{padding:10px 12px;flex-direction:column;align-items:flex-start;gap:2px}
+  .tot.blue{flex-direction:column;align-items:flex-end}
+  .tot .lab{font-size:18px}
+  .zone .val{font-size:36px}
+  .gp{width:46px;height:46px}
+  .step button{width:26px;height:26px}
+  .worth{font-size:10.5px;padding:3px 6px}
+  .pools .tip{margin-left:0}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+
+<div class="wrap">
+  <div class="bar">
+    <h1>Touchdown <span>Scorer</span></h1>
+    <div class="seg" role="group" aria-label="Challenge">
+      <button id="mDrive" aria-pressed="true">Driving Skills</button>
+      <button id="mAuto" aria-pressed="false">Autonomous</button>
+    </div>
+    <button class="btn" id="undo">Undo</button>
+    <button class="btn" id="reset">Reset field</button>
+  </div>
+
+  <div class="board">
+    <div class="tot red"><div class="lab">Red<small>Team total</small></div><div class="num" id="redTot">0</div></div>
+    <div class="auto"><div class="lab">Robot total<small id="autoSplit">Red zones 0 · Blue zones 0</small></div><div class="num" id="autoTot">0</div></div>
+    <div class="clock" id="clock">
+      <div class="t" id="time">1:00</div>
+      <div class="row"><button class="go" id="start">Start</button><button id="treset">Reset</button></div>
+      <div class="status" id="status">60 s match</div>
+    </div>
+    <div class="tot blue"><div class="lab">Blue<small>Team total</small></div><div class="num" id="blueTot">0</div></div>
+  </div>
+
+  <div class="pools">
+    <span class="chip"><span class="sq g"></span><span id="gLeft">20</span> green left</span>
+    <span class="chip"><span class="sq p"></span><span id="pLeft">4</span> purple left</span>
+    <span class="tip">Purple box = blocks in that column's + Zone (top and bottom strips together)</span>
+  </div>
+
+  <div class="field" id="field"></div>
+
+  <div class="notes">
+    <span><b>Count it</b> only if it touches the floor and no robot.</span>
+    <span><b>On a line?</b> It goes to the team whose End Zone is on that half, at that team's zone value.</span>
+    <span><b>Zone score</b> = (zone value + purple) × green.</span>
+  </div>
+</div>
+
+<script>
+const COLS=[['red',1],['blue',4],['red',3],['blue',2],['red',2],['blue',3],['red',4],['blue',1]];
+let S={g:[0,0,0,0,0,0,0,0],p:[0,0,0,0,0,0,0,0],mode:'drive'};
+try{const s=JSON.parse(localStorage.getItem('td-scorer'));if(s&&Array.isArray(s.g)&&s.g.length===8&&Array.isArray(s.p))S=s}catch(e){}
+const hist=[];
+const $=id=>document.getElementById(id);
+const sum=a=>a.reduce((x,y)=>x+y,0);
+function save(){try{localStorage.setItem('td-scorer',JSON.stringify(S))}catch(e){}}
+
+/* Build field */
+const field=$('field'), refs=[];
+function half(cls,caps){const h=document.createElement('div');h.className='half';h.innerHTML=`<div class="cap"><span>${caps[0]}</span><span>${caps[1]}</span></div>`;field.appendChild(h);return h}
+let h=half('l',['◀ Red wall','Blue’s half']);
+COLS.forEach(([team,v],i)=>{
+  if(i===4){const n=document.createElement('div');n.className='neutral';n.textContent='NEUTRAL · 0';field.appendChild(n);h=half('r',['Red’s half','Blue wall ▶'])}
+  const c=document.createElement('div');c.className='col '+team;
+  const T=team==='red'?'Red':'Blue';
+  c.innerHTML=`
+   <div class="plus"><span class="pl">+ Zone</span>
+     <div class="step"><button class="m" aria-label="Remove purple from ${T} ${v}">−</button><span class="n">0</span><button aria-label="Add purple to ${T} ${v}">+</button></div></div>
+   <div class="zone">
+     <span class="team">${team.toUpperCase()}</span>
+     <span class="val">${v}</span><span class="ez">${v===4?'END ZONE':v===1?'START':''}</span>
+     <span class="worth">${v} pt each</span>
+     <button class="gp" aria-label="Add green to ${T} ${v}">+</button>
+     <span class="gn"><span class="sq"></span><span>0</span></span>
+     <button class="gm" aria-label="Remove green from ${T} ${v}">−</button>
+     <div class="sub"><b>0</b>points</div>
+   </div>`;
+  const [pm,pp]=c.querySelectorAll('.step button');
+  pm.onclick=()=>change('p',i,-1); pp.onclick=()=>change('p',i,1);
+  c.querySelector('.gp').onclick=()=>change('g',i,1);
+  c.querySelector('.gm').onclick=()=>change('g',i,-1);
+  refs[i]={pm,pp,pn:c.querySelector('.step .n'),worth:c.querySelector('.worth'),gp:c.querySelector('.gp'),gm:c.querySelector('.gm'),gn:c.querySelector('.gn span:last-child'),sub:c.querySelector('.sub b')};
+  h.appendChild(c);
+});
+
+function change(k,i,d){
+  const cap=k==='g'?20:4;
+  if(d>0&&sum(S[k])>=cap)return;
+  if(d<0&&S[k][i]<=0)return;
+  hist.push(JSON.stringify({g:S.g,p:S.p}));
+  S[k][i]+=d; render(); save();
+}
+function render(){
+  let red=0,blue=0;
+  const gFull=sum(S.g)>=20,pFull=sum(S.p)>=4;
+  COLS.forEach(([team,v],i)=>{
+    const r=refs[i],per=v+S.p[i],pts=per*S.g[i];
+    if(team==='red')red+=pts;else blue+=pts;
+    r.pn.textContent=S.p[i]; r.gn.textContent=S.g[i]; r.sub.textContent=pts;
+    r.worth.textContent=per+(per===1?' pt each':' pts each');
+    r.worth.classList.toggle('boost',S.p[i]>0);
+    r.pm.disabled=!S.p[i]; r.pp.disabled=pFull; r.gm.disabled=!S.g[i]; r.gp.disabled=gFull;
+  });
+  $('redTot').textContent=red; $('blueTot').textContent=blue;
+  $('autoTot').textContent=red+blue; $('autoSplit').textContent=`Red zones ${red} · Blue zones ${blue}`;
+  $('gLeft').textContent=20-sum(S.g); $('pLeft').textContent=4-sum(S.p);
+  $('undo').disabled=!hist.length;
+  document.body.classList.toggle('isAuto',S.mode==='auto');
+  $('mDrive').setAttribute('aria-pressed',S.mode==='drive'); $('mAuto').setAttribute('aria-pressed',S.mode==='auto');
+}
+$('undo').onclick=()=>{if(!hist.length)return;const s=JSON.parse(hist.pop());S.g=s.g;S.p=s.p;render();save()};
+let armed=null;
+$('reset').onclick=e=>{
+  const b=e.currentTarget;
+  if(!armed){b.textContent='Tap again to clear';b.classList.add('warn');armed=setTimeout(()=>{armed=null;b.textContent='Reset field';b.classList.remove('warn')},3000);return}
+  clearTimeout(armed);armed=null;b.textContent='Reset field';b.classList.remove('warn');
+  hist.push(JSON.stringify({g:S.g,p:S.p}));S.g=S.g.map(()=>0);S.p=S.p.map(()=>0);render();save();
+};
+$('mDrive').onclick=()=>{S.mode='drive';render();save();tick()};
+$('mAuto').onclick=()=>{S.mode='auto';render();save();tick()};
+
+/* Timer */
+const LEN=60000;let remain=LEN,endAt=0,running=false,raf=0,ac=null,cued=false,buzzed=false;
+function beep(f,dur,when=0){try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();const o=ac.createOscillator(),g=ac.createGain();o.type='square';o.frequency.value=f;g.gain.value=.08;o.connect(g);g.connect(ac.destination);const t=ac.currentTime+when;o.start(t);o.stop(t+dur)}catch(e){}}
+function fmt(ms){const s=Math.ceil(ms/1000);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')}
+function tick(){
+  if(running){remain=Math.max(0,endAt-performance.now())}
+  $('time').textContent=fmt(remain);
+  const el=LEN-remain, clk=$('clock'), sw=S.mode==='drive'&&running&&el>=25000&&el<=35000;
+  clk.classList.toggle('switch',sw); clk.classList.toggle('done',remain===0);
+  let st=remain===LEN?'60 s match':running?'Running':'Paused';
+  if(sw)st='Switch drivers now';
+  if(S.mode==='drive'&&running&&el<25000)st='Driver switch at 0:35–0:25';
+  if(remain===0)st='Time! Count the field';
+  $('status').textContent=st;
+  if(running&&el>=25000&&!cued&&S.mode==='drive'){cued=true;beep(880,.12);beep(880,.12,.2)}
+  if(remain===0&&running){running=false;$('start').textContent='Start';$('start').disabled=true;if(!buzzed){buzzed=true;beep(220,1)}}
+  if(running)raf=requestAnimationFrame(tick);
+}
+$('start').onclick=()=>{
+  if(remain===0)return;
+  if(running){running=false;cancelAnimationFrame(raf);$('start').textContent='Resume';tick();return}
+  if(remain===LEN)beep(660,.15);
+  running=true;endAt=performance.now()+remain;$('start').textContent='Pause';tick();
+};
+$('treset').onclick=()=>{running=false;cancelAnimationFrame(raf);remain=LEN;cued=false;buzzed=false;$('start').textContent='Start';$('start').disabled=false;tick()};
+
+render();tick();
+</script>
+
+</html>
